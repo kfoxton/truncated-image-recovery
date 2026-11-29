@@ -4,7 +4,9 @@ Companion to [claude-image-tagger](https://github.com/kfoxton/claude-image-tagge
 "image file is truncated", reports how much of each picture is recoverable, and writes recovered copies. **Originals are never modified.**
 
 ## Windows
-Download `TruncatedImageRecovery.exe` from Releases, choose the log (or paste lines), add the photo folder(s), and click *Find & recover*.
+Download `TruncatedImageRecovery-windows.zip` from Releases, extract it, run `TruncatedImageRecovery.exe`, choose the log (or paste lines), add the photo folder(s), and click *Find & recover*.
+
+If Windows Defender flags it (e.g. Win32/Cloxer), that is a generic false positive for unsigned Python-built apps. Verify the zip against `SHA256SUMS.txt`, review the source here, or run from source (below). You can report it at https://www.microsoft.com/wdsi/filesubmission.
 
 ## Command line
     pip install -r requirements.txt

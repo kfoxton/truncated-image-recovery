@@ -13,18 +13,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements-gui.txt
+      - name: Install deps (build PyInstaller's launcher from source to avoid the shared prebuilt stub that AV heuristics flag)
+        run: |
+          pip install Pillow setuptools wheel
+          pip install --no-binary :all: pyinstaller
       - name: Import check
         run: python -c "import recovery_gui"
-      - name: Build exe
-        run: pyinstaller --onefile --windowed --name TruncatedImageRecovery recovery_gui.py
+      - name: Build (folder build, no UPX)
+        run: pyinstaller --onedir --windowed --noupx --name TruncatedImageRecovery recovery_gui.py
+      - name: Zip and checksum
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/TruncatedImageRecovery -DestinationPath dist/TruncatedImageRecovery-windows.zip
+          (Get-FileHash dist/TruncatedImageRecovery-windows.zip -Algorithm SHA256).Hash.ToLower() + "  TruncatedImageRecovery-windows.zip" | Out-File -Encoding ascii dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: TruncatedImageRecovery-windows
-          path: dist/TruncatedImageRecovery.exe
+          path: dist/*.zip
       - name: Attach to release (tag builds only)
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/TruncatedImageRecovery.exe --generate-notes
+        run: gh release create "${{ github.ref_name }}" dist/TruncatedImageRecovery-windows.zip dist/SHA256SUMS.txt --generate-notes
