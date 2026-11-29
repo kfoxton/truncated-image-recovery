@@ -5,7 +5,7 @@ Usage:
   python truncated_recovery.py LOG [LOG ...] --root PHOTO_DIR [--root DIR2] --out recovered [--dry-run]
 
 LOG may be the tagger's console/GUI log, or failed_files.txt (one path per line).
-Originals are NEVER modified. Output per file goes to --out/<name>/ plus report.md and report.csv.
+Originals are NEVER modified. Output per file goes to --out/<name>/ plus recovery_map.csv (original -> recovered).
 """
 import argparse, csv, io, re, struct, sys, zlib
 from pathlib import Path
@@ -42,7 +42,7 @@ def locate(name, roots):
     base = p.name
     hits = []
     for r in roots:
-        hits += [x for x in Path(r).rglob(base) if x.is_file()]
+        hits += [x.resolve() for x in Path(r).rglob(base) if x.is_file()]
     return hits
 
 
@@ -243,9 +243,9 @@ def recover(path, roots, outdir, dry=False):
         if dry: outs.append(name + " (dry-run)"); return
         dest.mkdir(parents=True, exist_ok=True)
         p = dest / name
+        outs.append(str(p)); r.setdefault("outputs", []).append(p)
         if isinstance(data_or_img, bytes): p.write_bytes(data_or_img)
         else: data_or_img.save(p, **({"quality": 95, "subsampling": 0} if p.suffix == ".jpg" else {}))
-        outs.append(str(p))
 
     if fmt_info["format"] == "JPEG":
         rows = valid_rows(im, "JPEG")
@@ -284,27 +284,58 @@ def recover(path, roots, outdir, dry=False):
     return r
 
 
+CSV_FIELDS = ["original_path", "original_size_bytes", "format", "status", "pixels_recovered_pct",
+              "recovered_path", "recovered_type", "recommended", "notes", "log_reason"]
+REC_ORDER = ["eoi_repaired", "partial_cropped", "partial_fullsize", "exif_thumbnail"]
+
+
+def rec_type(p):
+    st = Path(p).stem
+    return next((t for t in REC_ORDER if st.endswith("_" + t)), "other")
+
+
+def write_csv(results, path):
+    """One row per (original, recovered file). Originals with nothing recovered still get a row."""
+    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:  # BOM so Excel reads UTF-8 paths
+        w = csv.writer(f); w.writerow(CSV_FIELDS)
+        for r in results:
+            outs = r.get("outputs") or []
+            pct = r.get("pixels_recovered_pct", "")
+            best = None
+            if outs:
+                kinds = {rec_type(p): p for p in outs}
+                best = (kinds.get("eoi_repaired") if isinstance(pct, (int, float)) and pct >= 99 else None) or kinds.get("partial_cropped") or outs[0]
+            base = [r["file"], r.get("size", ""), r.get("format", ""), r["status"], pct]
+            tail = [" | ".join(r["notes"]), r.get("reason", "")]
+            if not outs:
+                w.writerow(base + ["", "", "", *tail])
+            for p in outs:
+                w.writerow(base + [str(p), rec_type(p), "yes" if p == best else "", *tail])
+
+
 def run(found, roots, out, dry=False, log=print, stop=lambda: False):
     results = []
+    out = str(Path(out).resolve())
     for name, reason in sorted(found.items()):
         if stop(): log("Stopped."); break
         hits = locate(name, roots)
         if not hits:
-            results.append({"file": name, "status": "NOT FOUND under search folders", "reason": reason, "notes": [], "recovered": ""})
+            log(f"NOT FOUND: {name}")
+            results.append({"file": name, "status": "NOT FOUND under search folders", "reason": reason, "notes": [], "outputs": []})
+            continue
         for h in hits:
+            log(f"TRUNCATED FILE FOUND: {h}")
             r = recover(h, roots, out, dry); r["reason"] = reason
             if len(hits) > 1: r["notes"].append(f"{len(hits)} files share this name")
             results.append(r)
-        r = results[-1]
-        log(f"- {Path(r['file']).name}: {r['status']}")
-        for n in r["notes"]: log(f"    · {n}")
+            log(f"    {r['status']}")
+            for n in r["notes"]: log(f"    · {n}")
+            for p in r.get("outputs", []): log(f"    -> {p}")
     if not dry and results:
-        Path(out).mkdir(parents=True, exist_ok=True)
-        with open(Path(out) / "report.csv", "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f); w.writerow(["file", "size", "format", "status", "pixels_recovered_pct", "recovered", "notes", "log_reason"])
-            for r in results:
-                w.writerow([r["file"], r.get("size", ""), r.get("format", ""), r["status"], r.get("pixels_recovered_pct", ""), r["recovered"], " | ".join(r["notes"]), r.get("reason", "")])
-        log(f"Report: {Path(out) / 'report.csv'}")
+        csvp = Path(out) / "recovery_map.csv"
+        write_csv(results, csvp)
+        log(f"Original -> recovered map: {csvp}")
     return results
 
 

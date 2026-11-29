@@ -16,6 +16,6 @@ If Windows Defender flags it (e.g. Win32/Cloxer), that is a generic false positi
 - `_eoi_repaired.jpg` – original bytes plus the missing end marker (best choice when only a few bytes are missing, e.g. "48 bytes not processed")
 - `_partial_cropped` / `_partial_fullsize` – decoded rows only / same size with the lost area grey
 - `_exif_thumbnail.jpg` – small full-frame preview embedded by the camera
-- `report.csv`; notes flag a larger same-named file (probably the intact original).
+- `recovery_map.csv` (in the output folder; GUI also has *Export CSV…*): one row per original → recovered file, with the original's full path, status, % recovered, recovered file type and a `recommended` flag; notes flag a larger same-named file (probably the intact original).
 
 Lost pixels can't be reconstructed; the real fix is an intact copy (backup, cloud, camera card).

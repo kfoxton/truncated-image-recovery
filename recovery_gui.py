@@ -31,7 +31,9 @@ class App(tk.Tk):
         r = ttk.Frame(f); r.grid(row=4, column=0, columnspan=3, sticky="w")
         self.go = ttk.Button(r, text="Find && recover", command=self.start); self.go.pack(side="left")
         ttk.Button(r, text="Stop", command=self.stop.set).pack(side="left", padx=5)
-        ttk.Button(r, text="Open output folder", command=self.open_out).pack(side="left")
+        ttk.Button(r, text="Open output folder", command=self.open_out).pack(side="left", padx=5)
+        self.exp = ttk.Button(r, text="Export CSV…", command=self.export, state="disabled"); self.exp.pack(side="left")
+        self.results = []
         ttk.Checkbutton(r, text="Dry run (analyse only)", variable=self.dry).pack(side="left", padx=10)
         self.box = scrolledtext.ScrolledText(f, state="disabled"); self.box.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=6)
         f.rowconfigure(5, weight=1)
@@ -49,6 +51,12 @@ class App(tk.Tk):
     def open_out(self):
         p = self.out.get()
         if os.path.isdir(p): os.startfile(p) if hasattr(os, "startfile") else None
+
+    def export(self):
+        p = filedialog.asksaveasfilename(defaultextension=".csv", initialfile="recovery_map.csv", filetypes=[("CSV", "*.csv")])
+        if not p: return
+        try: tr.write_csv(self.results, p); messagebox.showinfo("Exported", f"Saved {p}")
+        except OSError as e: messagebox.showerror("Export", f"{e}\n(Is the file open in Excel?)")
 
     def say(self, m): self.q.put(m)
 
@@ -73,7 +81,7 @@ class App(tk.Tk):
         self.stop.clear(); self.go.state(["disabled"])
         self.say(f"{len(found)} truncation failure(s) found in log. Searching…")
         def work():
-            try: tr.run(found, roots, self.out.get(), self.dry.get(), self.say, self.stop.is_set); self.say("Done.")
+            try: self.results = tr.run(found, roots, self.out.get(), self.dry.get(), self.say, self.stop.is_set); self.say("Done."); self.exp.state(["!disabled"] if self.results else ["disabled"])
             except Exception as e: self.say(f"ERROR: {e}")
             self.q.put(None)
         threading.Thread(target=work, daemon=True).start()
