@@ -13,7 +13,7 @@ from PIL import Image, ImageFile
 
 # Tagger lines: "FAILED IMG_1.jpg: image file is truncated (123 bytes not processed)"
 FAIL_RE = re.compile(r"FAILED\s+(.+?):\s+(.*)$")
-TRUNC_RE = re.compile(r"truncated|not enough image data|unexpected end of file|premature end|broken data stream", re.I)
+TRUNC_RE = re.compile(r"cannot identify image file|truncated|not enough image data|unexpected end of file|premature end|broken data stream", re.I)
 IMG_EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff", ".bmp"}
 
 
@@ -36,7 +36,11 @@ def parse_text(text, stats=None):
     for l, m in failed:
         if TRUNC_RE.search(m.group(2)):
             trunc_lines += 1
-            found[m.group(1).strip()] = m.group(2).strip()
+            reason = m.group(2).strip()
+            # "cannot identify image file 'C:\\full\\path.jpg'" carries the full path: use it directly
+            q = re.search(r"cannot identify image file '(.+)'", reason)
+            key = q.group(1).replace("\\\\", "\\") if q else m.group(1).strip()
+            found[key] = reason
     if not failed:
         for l in lines:
             if ABS_PATH_RE.match(l) and Path(l).suffix.lower() in IMG_EXT:
@@ -48,8 +52,11 @@ def parse_text(text, stats=None):
 
 def locate(name, roots):
     p = Path(name)
-    if p.is_absolute() and p.exists():
-        return [p]
+    try:
+        if (p.is_absolute() or name.startswith("\\\\")) and p.exists():
+            return [p]
+    except OSError:
+        pass
     base = p.name
     hits = []
     for r in roots:
