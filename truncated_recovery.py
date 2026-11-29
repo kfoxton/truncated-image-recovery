@@ -22,16 +22,27 @@ def parse_logs(paths):
     return parse_text("\n".join(Path(lp).read_text(errors="replace") for lp in paths))
 
 
-def parse_text(text):
-    found = {}
-    if True:
-        for line in text.splitlines():
-            line = line.strip()
-            m = FAIL_RE.search(line)
-            if m and TRUNC_RE.search(m.group(2)):
-                found[m.group(1).strip()] = m.group(2).strip()
-            elif not m and line and Path(line).suffix.lower() in IMG_EXT and ("/" in line or "\\" in line or ":" in line):
-                found.setdefault(line, "listed in failed-files list (reason unknown; will be checked)")
+ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/)[^\r\n]*$")
+
+
+def parse_text(text, stats=None):
+    """Return {file: reason}. Only 'FAILED <file>: <reason>' lines whose reason mentions truncation count.
+    A bare-path-per-line list (failed_files.txt) is used only if the text has NO 'FAILED' lines at all,
+    and only for lines that are purely an absolute path ending in an image extension."""
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    failed = [(l, FAIL_RE.search(l)) for l in lines]
+    failed = [(l, m) for l, m in failed if m]
+    found, trunc_lines = {}, 0
+    for l, m in failed:
+        if TRUNC_RE.search(m.group(2)):
+            trunc_lines += 1
+            found[m.group(1).strip()] = m.group(2).strip()
+    if not failed:
+        for l in lines:
+            if ABS_PATH_RE.match(l) and Path(l).suffix.lower() in IMG_EXT:
+                found.setdefault(l, "listed in failed-files list (reason unknown; will be checked)")
+    if stats is not None:
+        stats.update(failed_lines=len(failed), truncation_lines=trunc_lines, unique_files=len(found))
     return found
 
 
@@ -347,7 +358,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     found = parse_logs(a.logs)
-    print(f"{len(found)} truncation-related failure(s) in log")
+    print(f"{len(found)} unique truncated file(s) named in log")
     run(found, a.root, a.out, a.dry_run)
 
 if __name__ == "__main__":

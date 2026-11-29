@@ -74,12 +74,12 @@ class App(tk.Tk):
         if self.log_path.get():
             try: text += "\n" + Path(self.log_path.get()).read_text(errors="replace")
             except OSError as e: return messagebox.showerror("Log", str(e))
-        found = tr.parse_text(text)
+        st = {}; found = tr.parse_text(text, st)
         roots = list(self.roots.get(0, "end"))
         if not found: return messagebox.showinfo("Nothing to do", "No truncated-image failures found in the log.")
         if not roots: return messagebox.showinfo("Folders", "Add at least one photo folder to search.")
         self.stop.clear(); self.go.state(["disabled"])
-        self.say(f"{len(found)} truncation failure(s) found in log. Searching…")
+        self.say(f"Log: {st.get('failed_lines',0)} FAILED line(s), {st.get('truncation_lines',0)} mention truncation -> {len(found)} unique file(s). Searching…")
         def work():
             try: self.results = tr.run(found, roots, self.out.get(), self.dry.get(), self.say, self.stop.is_set); self.say("Done."); self.exp.state(["!disabled"] if self.results else ["disabled"])
             except Exception as e: self.say(f"ERROR: {e}")
